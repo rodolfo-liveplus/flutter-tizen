@@ -2,6 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+import 'dart:io' as io;
+
 import 'package:flutter_tools/src/base/common.dart';
 import 'package:flutter_tools/src/base/file_system.dart';
 import 'package:flutter_tools/src/base/io.dart' show HttpClient;
@@ -22,6 +24,22 @@ import 'package:process/process.dart';
 
 const kTizenEngineStampName = 'tizen-engine';
 const kTizenEngineRepoName = 'flutter-tizen/flutter';
+
+/// Parasat fork: names the repository that publishes the Tizen engine releases (default
+/// [kTizenEngineRepoName]). Set `FLUTTER_TIZEN_ENGINE_REPO=owner/repo` to use a fork.
+String tizenEngineRepoName() =>
+    io.Platform.environment['FLUTTER_TIZEN_ENGINE_REPO'] ?? kTizenEngineRepoName;
+
+/// Parasat fork: a comma separated list of engine artifact directories to download
+/// (for example `tizen-arm-release`). Unset means all of them, as upstream.
+Set<String>? tizenEngineTargets() {
+  final String? value = io.Platform.environment['FLUTTER_TIZEN_ENGINE_TARGETS'];
+  if (value == null || value.trim().isEmpty) {
+    return null;
+  }
+  return value.split(',').map((String e) => e.trim()).where((String e) => e.isNotEmpty).toSet();
+}
+
 const kTizenEmbedderStampName = 'tizen-embedder';
 const kTizenEmbedderRepoName = 'flutter-tizen/embedder';
 
@@ -274,7 +292,7 @@ class TizenEngineArtifacts extends TizenCachedArtifacts {
     required super.platform,
     required super.osUtils,
     required super.processManager,
-  }) : super(kTizenEngineStampName, kTizenEngineRepoName);
+  }) : super(kTizenEngineStampName, tizenEngineRepoName());
 
   /// See: [Cache.getVersionFor] in `cache.dart`
   @override
@@ -312,6 +330,13 @@ class TizenEngineArtifacts extends TizenCachedArtifacts {
 
   @override
   List<List<String>> getBinaryDirs() {
+    final Set<String>? targets = tizenEngineTargets();
+    return _allBinaryDirs()
+        .where((List<String> dir) => targets == null || targets.contains(dir[0].split('/').first))
+        .toList();
+  }
+
+  List<List<String>> _allBinaryDirs() {
     return <List<String>>[
       <String>['tizen-arm-debug', 'tizen-arm-debug.zip'],
       <String>['tizen-arm-profile', 'tizen-arm-profile.zip'],
